@@ -1,6 +1,6 @@
 # Project state
 
-Last updated: 2026-11-25
+Last updated: 2026-11-28
 
 ## Current version
 
@@ -21,19 +21,33 @@ Last updated: 2026-11-25
   environmental: mediapipe needs `libEGL.so.1`, which the container doesn't have.
 - Firmware build: not run here (PlatformIO isn't installed in the container).
 
-## In progress / open decisions
+## Direction (decided 2026-11-28)
 
-- **OpenClaw integration.** It's been explored but not started. There are two options:
-  1. Rocky as OpenClaw's voice: point `LLM_BASE_URL` at the OpenClaw Gateway's OpenAI-compatible
-     `/v1/chat/completions` (`gateway.http.endpoints.chatCompletions.enabled: true`, model `openclaw/default`).
-     These are unverified: whether the Gateway honours the client `tools` Rocky sends (he needs them to move his
-     head and use abilities), whether it accepts images, and how much latency it adds.
-  2. OpenClaw controlling Rocky: an OpenClaw skill calling the brain's `POST /api/<action>`. This needs new `say`
-     and `ask` actions, which today exist only as console commands (`server/brain/main.py:347`).
-
-  The recommendation is to start with option 2. It's waiting on the user's choice.
+- The user is moving from the desk robot to Home Assistant, an IP camera and an HA voice satellite, with replies
+  spoken on a Google Home. OpenClaw stays as the brain. The robot stays supported as an optional body. Google Home
+  is the default speaker; the satellite's speaker is the alternative.
+- Architecture sketch:
+  - satellite -> HA Assist (wake word, speech-to-text) -> custom HA conversation agent -> OpenClaw
+  - OpenClaw -> HA API for house control, and for satellite announce / ask_question / start_conversation
+  - OpenClaw -> this service (look, watch, say) via tools or a skill
+  - this service -> OpenClaw `/hooks/agent` for watch events
+  - this service -> HA `media_player.play_media` -> Google Home
+- Verified in the docs (2026-11-28):
+  - OpenClaw `/v1/chat/completions` supports streaming, images (up to 8 per message), caller-supplied function
+    tools, and sessions keyed by the OpenAI `user` field. Its gateway token is owner-level.
+  - OpenClaw inbound webhooks: `POST /hooks/agent` with a dedicated hook token (`hooks.enabled`, `hooks.token`,
+    `allowedAgentIds`).
+  - HA's built-in OpenAI Conversation integration only works with OpenAI's official API, so a custom conversation
+    agent is needed to reach OpenClaw.
+  - HA `assist_satellite` offers `announce`, `ask_question` and `start_conversation`.
+  - HA Cast plays `media_player.play_media` URLs only if the Google Home can reach them by IP or a publicly
+    resolvable name.
+- Not verified:
+  - HA REST API endpoint details (the developer docs host was not reachable).
+  - Latency of Cast playback.
 
 ## Next steps
 
-- [ ] User picks an OpenClaw option.
-- [ ] Commit the multi-agent framework and these project files to the session branch.
+- [x] Multi-agent framework and project files committed (6c88aaa).
+- [ ] Architect spec: `dev/project_spec.md` (interface contracts for the new system).
+- [ ] Supervisor plans implementation tasks from the spec.
